@@ -585,6 +585,140 @@
           gap: 10px;
         }
       }
+      .prog {
+        margin: 0 0 16px;
+        padding: 12px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+      }
+      .prog:empty {
+        display: none;
+      }
+      .prog b {
+        font:
+          500 13px "DM Mono",
+          ui-monospace,
+          monospace;
+      }
+      .prog small {
+        display: block;
+        color: var(--mute);
+        font-size: 12px;
+      }
+      .bar {
+        height: 8px;
+        border-radius: 99px;
+        background: color-mix(in srgb, var(--ink) 10%, transparent);
+        overflow: hidden;
+        margin: 8px 0;
+      }
+      .bar i {
+        display: block;
+        height: 100%;
+        background: #1f9d6b;
+        border-radius: 99px;
+        transition: width 0.3s;
+      }
+      .rs {
+        border: 0;
+        background: transparent;
+        color: var(--mute);
+        font-size: 12px;
+        cursor: pointer;
+        padding: 0;
+        text-decoration: underline;
+      }
+      .rs:hover {
+        color: var(--ink);
+      }
+      .chips {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        margin: 12px 0 0;
+      }
+      .chip {
+        border: 1px solid var(--line);
+        background: transparent;
+        border-radius: 999px;
+        padding: 6px 13px;
+        cursor: pointer;
+        font-size: 13px;
+        transition:
+          border-color 0.15s,
+          background 0.15s;
+      }
+      .chip small {
+        font:
+          400 11px "DM Mono",
+          ui-monospace,
+          monospace;
+        color: var(--mute);
+        margin-left: 6px;
+      }
+      .chip.on {
+        background: var(--ink);
+        color: var(--paper);
+        border-color: var(--ink);
+      }
+      .chip.on small {
+        color: var(--paper);
+        opacity: 0.7;
+      }
+      .chip:hover:not(.on) {
+        border-color: var(--mute);
+      }
+      .chk {
+        flex: 0 0 auto;
+        width: 24px;
+        height: 24px;
+        border-radius: 7px;
+        border: 2px solid var(--mute);
+        background: transparent;
+        color: #fff;
+        font-size: 14px;
+        line-height: 1;
+        cursor: pointer;
+        display: grid;
+        place-items: center;
+        padding: 0;
+        transition:
+          border-color 0.15s,
+          background 0.15s;
+      }
+      .chk:hover {
+        border-color: #1f9d6b;
+      }
+      .chk.on {
+        background: #1f9d6b;
+        border-color: #1f9d6b;
+      }
+      .row.done .fn {
+        color: var(--mute);
+      }
+      .row.done .keys {
+        opacity: 0.55;
+      }
+      .ok {
+        color: #1f9d6b;
+        margin-left: 5px;
+        font-weight: 800;
+      }
+      @media (hover: none) {
+        .chk {
+          width: 28px;
+          height: 28px;
+        }
+      }
+      @media (max-width: 820px) {
+        .prog {
+          margin: 0 0 2px;
+          padding: 8px 12px;
+        }
+        .bar {
+          margin: 6px 0;
+        }
+      }
     </style>
   </head>
   <body>
@@ -592,9 +726,11 @@
       <aside class="side">
         <h1 class="logo">Shortcut Atlas</h1>
         <p class="sub">
-          Windows and Visual Studio keys. Press / to search, ☆ to save.
+          Windows and Visual Studio keys. Press / to search, ☆ to save, tick to
+          track.
         </p>
         <nav class="views" id="views"></nav>
+        <div class="prog" id="prog"></div>
         <nav class="cats" id="cats" aria-label="Categories"></nav>
       </aside>
       <main class="main">
@@ -613,6 +749,7 @@
           ><span><i style="background: #c9356b"></i>Win</span
           ><span>"then" means press in sequence</span>
         </div>
+        <div class="chips" id="chips"></div>
         <div id="out"></div>
         <p class="note">
           Some shortcuts depend on your Windows version, app, Visual Studio
@@ -999,7 +1136,7 @@ ncpa.cpl|Network Connections`;
         ["run", "Run commands"],
         ["starred", "★ Starred"],
       ];
-      const st = { v: "windows", c: "All", q: "" };
+      const st = { v: "windows", c: "All", q: "", f: "all" };
       const $ = (id) => document.getElementById(id);
       const esc = (s) =>
         String(s).replace(
@@ -1024,6 +1161,28 @@ ncpa.cpl|Network Connections`;
         } catch (_) {}
       };
       const sid = (i) => i.shortcut + "|" + i.function;
+      const DK = "atlas:done";
+      let done = new Set();
+      try {
+        done = new Set(JSON.parse(localStorage.getItem(DK) || "[]"));
+      } catch (_) {}
+      const saveDone = () => {
+        try {
+          localStorage.setItem(DK, JSON.stringify([...done]));
+        } catch (_) {}
+      };
+      function stats(gs) {
+        const s = new Set(),
+          d = new Set();
+        gs.forEach((g) =>
+          g.items.forEach((i) => {
+            const k = sid(i);
+            s.add(k);
+            if (done.has(k)) d.add(k);
+          }),
+        );
+        return [d.size, s.size];
+      }
       const PN = {
         windows: "Windows",
         visualstudio: "Visual Studio",
@@ -1098,32 +1257,61 @@ ncpa.cpl|Network Connections`;
             `<button class="view ${st.v === v ? "on" : ""}" data-v="${v}">${n}<small>${count(v)}</small></button>`,
         ).join("");
       }
+      function renderProg() {
+        const [d, n] = stats(groups());
+        const p = n ? Math.round((d / n) * 100) : 0;
+        $("prog").innerHTML = n
+          ? `<b>${d} / ${n} learned</b><div class="bar" role="progressbar" aria-valuenow="${p}" aria-valuemin="0" aria-valuemax="100" aria-label="Learned in this view"><i style="width:${p}%"></i></div><small>${p}% done${d ? ` · <button class="rs" data-reset>Reset</button>` : ""}</small>`
+          : "";
+      }
+      function renderChips() {
+        const [d, n] = stats(groups());
+        $("chips").innerHTML = [
+          ["all", "All", n],
+          ["todo", "To learn", n - d],
+          ["done", "Learned", d],
+        ]
+          .map(
+            ([f, l, c]) =>
+              `<button class="chip ${st.f === f ? "on" : ""}" data-f="${f}">${l}<small>${c}</small></button>`,
+          )
+          .join("");
+      }
       function row(i, run) {
         const k = sid(i),
-          on = stars.has(k);
-        return `<li class="row"><span class="fn">${esc(i.function)}</span><span class="lead"></span><span class="keys">${run ? cap(i.shortcut) : keys(i.shortcut)}</span><button class="star ${on ? "on" : ""}" data-star="${esc(k)}" aria-pressed="${on}" aria-label="Star ${esc(i.shortcut)}">${on ? "★" : "☆"}</button><button class="cp" data-copy="${esc(i.shortcut)}" aria-label="Copy ${esc(i.shortcut)}">Copy</button></li>`;
+          on = stars.has(k),
+          dn = done.has(k);
+        return `<li class="row ${dn ? "done" : ""}"><button class="chk ${dn ? "on" : ""}" data-done="${esc(k)}" aria-pressed="${dn}" aria-label="Mark ${esc(i.shortcut)} as learned">${dn ? "✓" : ""}</button><span class="fn">${esc(i.function)}</span><span class="lead"></span><span class="keys">${run ? cap(i.shortcut) : keys(i.shortcut)}</span><button class="star ${on ? "on" : ""}" data-star="${esc(k)}" aria-pressed="${on}" aria-label="Star ${esc(i.shortcut)}">${on ? "★" : "☆"}</button><button class="cp" data-copy="${esc(i.shortcut)}" aria-label="Copy ${esc(i.shortcut)}">Copy</button></li>`;
       }
       function render() {
         renderViews();
+        renderProg();
+        renderChips();
         const g = groups();
         $("cats").innerHTML =
           g.length > 1
-            ? ["All", ...g.map((x) => x.category)]
-                .map(
-                  (c) =>
-                    `<button class="cat ${st.c === c ? "on" : ""}" data-c="${esc(c)}">${esc(c)}</button>`,
-                )
+            ? [{ category: "All" }, ...g]
+                .map((x) => {
+                  const c = x.category,
+                    ok =
+                      x.items &&
+                      x.items.length &&
+                      x.items.every((i) => done.has(sid(i)));
+                  return `<button class="cat ${st.c === c ? "on" : ""}" data-c="${esc(c)}">${esc(c)}${ok ? '<span class="ok">✓</span>' : ""}</button>`;
+                })
                 .join("")
             : "";
         const q = st.q.toLowerCase().trim();
         let h = "";
         g.forEach((x) => {
-          const it = x.items.filter((i) =>
-            (i.shortcut + " " + i.function).toLowerCase().includes(q),
+          const it = x.items.filter(
+            (i) =>
+              (i.shortcut + " " + i.function).toLowerCase().includes(q) &&
+              (st.f === "all" || (st.f === "done") === done.has(sid(i))),
           );
           if (!it.length) return;
           h +=
-            `<section data-c="${esc(x.category)}"><h2>${esc(x.category)}</h2><p class="n">${it.length} ${it.length === 1 ? "shortcut" : "shortcuts"}</p><ul>` +
+            `<section data-c="${esc(x.category)}"><h2>${esc(x.category)}</h2><p class="n">${it.length} ${it.length === 1 ? "shortcut" : "shortcuts"} · ${x.items.filter((i) => done.has(sid(i))).length} of ${x.items.length} learned</p><ul>` +
             it.map((i) => row(i, st.v === "run" || x.run)).join("") +
             "</ul></section>";
         });
@@ -1131,7 +1319,13 @@ ncpa.cpl|Network Connections`;
           h ||
           (st.v === "starred" && !q
             ? '<p class="empty">Nothing starred yet. Tap ☆ next to a shortcut to keep it here.</p>'
-            : '<p class="empty">No match. Try a different word, or switch section.</p>');
+            : '<p class="empty">' +
+              (st.f === "done" && !q
+                ? "Nothing marked as learned yet. Tick the box beside a shortcut once you know it."
+                : st.f === "todo" && !q
+                  ? "Everything here is learned. Nice."
+                  : "No match. Try a different word, or switch section.") +
+              "</p>");
         spy();
       }
       const reduceMotion = () =>
@@ -1230,6 +1424,31 @@ ncpa.cpl|Network Connections`;
         st.q = e.target.value;
         render();
       };
+      $("chips").onclick = (e) => {
+        const b = e.target.closest("[data-f]");
+        if (b) {
+          st.f = b.dataset.f;
+          render();
+        }
+      };
+      let armed = false;
+      $("prog").onclick = (e) => {
+        const b = e.target.closest("[data-reset]");
+        if (!b) return;
+        if (!armed) {
+          armed = true;
+          b.textContent = "Click again to reset";
+          setTimeout(() => {
+            armed = false;
+            renderProg();
+          }, 3000);
+          return;
+        }
+        armed = false;
+        groups().forEach((g) => g.items.forEach((i) => done.delete(sid(i))));
+        saveDone();
+        render();
+      };
       $("q").onkeydown = (e) => {
         if (e.key === "Escape" && $("q").value) {
           $("q").value = "";
@@ -1238,6 +1457,18 @@ ncpa.cpl|Network Connections`;
         }
       };
       $("out").onclick = async (e) => {
+        const dn = e.target.closest("[data-done]");
+        if (dn) {
+          const k = dn.dataset.done;
+          done.has(k) ? done.delete(k) : done.add(k);
+          saveDone();
+          render();
+          const nb = [...$("out").querySelectorAll("[data-done]")].find(
+            (b) => b.dataset.done === k,
+          );
+          if (nb) nb.focus({ preventScroll: true });
+          return;
+        }
         const s = e.target.closest("[data-star]");
         if (s) {
           const k = s.dataset.star,
