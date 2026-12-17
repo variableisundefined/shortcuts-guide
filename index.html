@@ -216,6 +216,9 @@
         border-radius: 3px;
         display: inline-block;
       }
+      section {
+        scroll-margin-top: 12px;
+      }
       h2 {
         font-size: 30px;
         letter-spacing: -0.035em;
@@ -868,7 +871,6 @@ ncpa.cpl|Network Connections`;
             `<button class="view ${st.v === v ? "on" : ""}" data-v="${v}">${n}<small>${count(v)}</small></button>`,
         ).join("");
         const g = groups();
-        if (!g.some((x) => x.category === st.c)) st.c = "All";
         $("cats").innerHTML =
           g.length > 1
             ? ["All", ...g.map((x) => x.category)]
@@ -881,13 +883,12 @@ ncpa.cpl|Network Connections`;
         const q = st.q.toLowerCase().trim();
         let h = "";
         g.forEach((x) => {
-          if (st.c !== "All" && st.c !== x.category) return;
           const it = x.items.filter((i) =>
             (i.shortcut + " " + i.function).toLowerCase().includes(q),
           );
           if (!it.length) return;
           h +=
-            `<section><h2>${esc(x.category)}</h2><p class="n">${it.length} ${it.length === 1 ? "shortcut" : "shortcuts"}</p><ul>` +
+            `<section data-c="${esc(x.category)}"><h2>${esc(x.category)}</h2><p class="n">${it.length} ${it.length === 1 ? "shortcut" : "shortcuts"}</p><ul>` +
             it
               .map(
                 (i) =>
@@ -899,6 +900,63 @@ ncpa.cpl|Network Connections`;
         $("out").innerHTML =
           h ||
           '<p class="empty">No match. Try a different word, or switch section.</p>';
+        spy();
+      }
+      const reduceMotion = () =>
+        matchMedia("(prefers-reduced-motion: reduce)").matches;
+      function setCat(c) {
+        if (st.c === c) return;
+        st.c = c;
+        $("cats")
+          .querySelectorAll("[data-c]")
+          .forEach((b) => b.classList.toggle("on", b.dataset.c === c));
+      }
+      let ticking = false;
+      function spy() {
+        ticking = false;
+        const secs = [...$("out").querySelectorAll("section[data-c]")];
+        if (!secs.length) {
+          setCat("All");
+          return;
+        }
+        const line = Math.min(140, innerHeight * 0.35);
+        let cur = "All";
+        for (const s of secs) {
+          if (s.getBoundingClientRect().top <= line) cur = s.dataset.c;
+          else break;
+        }
+        const doc = document.documentElement;
+        if (
+          doc.scrollHeight > innerHeight &&
+          innerHeight + scrollY >= doc.scrollHeight - 2
+        )
+          cur = secs[secs.length - 1].dataset.c;
+        setCat(cur);
+      }
+      function jumpTo(c) {
+        if (c === "All") {
+          window.scrollTo({
+            top: 0,
+            behavior: reduceMotion() ? "auto" : "smooth",
+          });
+          return;
+        }
+        const find = () =>
+          [...$("out").querySelectorAll("section[data-c]")].find(
+            (s) => s.dataset.c === c,
+          );
+        let sec = find();
+        if (!sec) {
+          st.q = "";
+          $("q").value = "";
+          render();
+          sec = find();
+        }
+        if (sec)
+          sec.scrollIntoView({
+            behavior: reduceMotion() ? "auto" : "smooth",
+            block: "start",
+          });
       }
       $("views").onclick = (e) => {
         const b = e.target.closest("[data-v]");
@@ -910,10 +968,7 @@ ncpa.cpl|Network Connections`;
       };
       $("cats").onclick = (e) => {
         const b = e.target.closest("[data-c]");
-        if (b) {
-          st.c = b.dataset.c;
-          render();
-        }
+        if (b) jumpTo(b.dataset.c);
       };
       $("q").oninput = (e) => {
         st.q = e.target.value;
@@ -937,6 +992,17 @@ ncpa.cpl|Network Connections`;
           $("q").focus();
         }
       });
+      addEventListener(
+        "scroll",
+        () => {
+          if (!ticking) {
+            ticking = true;
+            requestAnimationFrame(spy);
+          }
+        },
+        { passive: true },
+      );
+      addEventListener("resize", spy);
       render();
     </script>
   </body>
