@@ -216,9 +216,6 @@
         border-radius: 3px;
         display: inline-block;
       }
-      section {
-        scroll-margin-top: 12px;
-      }
       h2 {
         font-size: 30px;
         letter-spacing: -0.035em;
@@ -408,13 +405,195 @@
           transition: none !important;
         }
       }
+
+      body::before {
+        content: "";
+        position: fixed;
+        inset: 0 0 auto;
+        height: env(safe-area-inset-top, 0px);
+        background: var(--case);
+        z-index: 10;
+      }
+      .cats:empty {
+        display: none;
+      }
+      section {
+        scroll-margin-top: 12px;
+      }
+      .row {
+        border-radius: 10px;
+        margin: 0 -10px;
+        padding: 9px 6px 9px 10px;
+        transition: background 0.15s;
+      }
+      .cap {
+        transition:
+          transform 0.12s,
+          border-bottom-width 0.12s;
+      }
+      .cap:active {
+        transform: translateY(2px);
+        border-bottom-width: 2px;
+      }
+      .view,
+      .cat,
+      .cp,
+      .star {
+        transition:
+          background 0.15s,
+          color 0.15s,
+          border-color 0.15s,
+          transform 0.15s;
+      }
+      .star {
+        border: 0;
+        background: transparent;
+        font-size: 20px;
+        line-height: 1;
+        padding: 4px 6px;
+        border-radius: 8px;
+        cursor: pointer;
+        color: var(--mute);
+      }
+      .star:hover {
+        color: #e0a100;
+        transform: scale(1.2);
+      }
+      .star.on {
+        color: #e0a100;
+      }
+      @media (hover: hover) {
+        .row:hover {
+          background: color-mix(in srgb, var(--ink) 5%, transparent);
+        }
+        .row:hover .cap {
+          transform: translateY(-1px);
+        }
+        .cp {
+          opacity: 0;
+        }
+        .row:hover .cp,
+        .row:focus-within .cp {
+          opacity: 1;
+        }
+        .view:not(.on):hover {
+          background: color-mix(in srgb, var(--ink) 7%, transparent);
+          border-color: var(--mute);
+        }
+        .cat:hover {
+          background: color-mix(in srgb, var(--ink) 7%, transparent);
+        }
+      }
+      @media (hover: none) {
+        .cat,
+        .view,
+        .star,
+        .cp {
+          min-height: 40px;
+        }
+      }
+      @media (max-width: 1024px) {
+        .app {
+          grid-template-columns: 230px minmax(0, 1fr);
+          gap: 14px;
+          padding: 14px;
+        }
+        .main {
+          padding: 20px;
+        }
+      }
+      @media (max-width: 820px) {
+        .app {
+          grid-template-columns: 1fr;
+          gap: 10px;
+          padding: 12px;
+        }
+        .side {
+          display: contents;
+        }
+        .logo {
+          margin: 6px 4px 0;
+          font-size: 24px;
+        }
+        .sub {
+          margin: 0 4px 4px;
+        }
+        .views {
+          grid-auto-flow: column;
+          grid-auto-columns: max-content;
+          overflow-x: auto;
+          margin: 0 -12px;
+          padding: 2px 12px 6px;
+          scrollbar-width: none;
+        }
+        .cats {
+          position: sticky;
+          top: env(safe-area-inset-top, 0px);
+          z-index: 5;
+          margin: 0 -12px;
+          padding: 8px 12px;
+          background: var(--case);
+          border: 0;
+          border-bottom: 1px solid var(--line);
+          gap: 6px;
+          scrollbar-width: none;
+        }
+        .cat {
+          white-space: nowrap;
+          padding: 7px 13px;
+          border-radius: 999px;
+          background: var(--paper);
+          border: 1px solid var(--line);
+        }
+        .cat.on {
+          background: var(--ink);
+          color: var(--paper);
+          border-color: var(--ink);
+          box-shadow: none;
+          border-radius: 999px;
+        }
+        section {
+          scroll-margin-top: 64px;
+        }
+        h2 {
+          font-size: 24px;
+          margin-top: 26px;
+        }
+        .row {
+          margin: 0;
+          padding: 10px 0;
+        }
+        .star {
+          order: 1;
+        }
+      }
+      @media (max-width: 480px) {
+        .cap {
+          min-width: 28px;
+          height: 30px;
+          padding: 0 8px;
+          font-size: 12px;
+        }
+        .main {
+          padding: 14px 12px 22px;
+          border-radius: 18px;
+        }
+        .find input {
+          font-size: 16px;
+        }
+        .legend {
+          gap: 10px;
+        }
+      }
     </style>
   </head>
   <body>
     <div class="app">
       <aside class="side">
         <h1 class="logo">Shortcut Atlas</h1>
-        <p class="sub">Windows and Visual Studio keys. Press / to search.</p>
+        <p class="sub">
+          Windows and Visual Studio keys. Press / to search, ☆ to save.
+        </p>
         <nav class="views" id="views"></nav>
         <nav class="cats" id="cats" aria-label="Categories"></nav>
       </aside>
@@ -818,6 +997,7 @@ ncpa.cpl|Network Connections`;
         ["visualstudio", "Visual Studio"],
         ["important", "Top 25"],
         ["run", "Run commands"],
+        ["starred", "★ Starred"],
       ];
       const st = { v: "windows", c: "All", q: "" };
       const $ = (id) => document.getElementById(id);
@@ -833,9 +1013,56 @@ ncpa.cpl|Network Connections`;
               "'": "&#39;",
             })[c],
         );
-      const groups = () => G.filter((g) => g.part === st.v);
+      const KEY = "atlas:stars";
+      let stars = new Set();
+      try {
+        stars = new Set(JSON.parse(localStorage.getItem(KEY) || "[]"));
+      } catch (_) {}
+      const save = () => {
+        try {
+          localStorage.setItem(KEY, JSON.stringify([...stars]));
+        } catch (_) {}
+      };
+      const sid = (i) => i.shortcut + "|" + i.function;
+      const PN = {
+        windows: "Windows",
+        visualstudio: "Visual Studio",
+        important: "Top 25",
+        run: "Run commands",
+      };
+      function starredGroups() {
+        const seen = new Set(),
+          out = [];
+        Object.keys(PN).forEach((p) => {
+          const items = [];
+          G.filter((g) => g.part === p).forEach((g) =>
+            g.items.forEach((i) => {
+              const k = sid(i);
+              if (stars.has(k) && !seen.has(k)) {
+                seen.add(k);
+                items.push(i);
+              }
+            }),
+          );
+          if (items.length)
+            out.push({
+              part: "starred",
+              category: PN[p],
+              items,
+              run: p === "run",
+            });
+        });
+        return out;
+      }
+      const groups = () =>
+        st.v === "starred" ? starredGroups() : G.filter((g) => g.part === st.v);
       const count = (v) =>
-        G.filter((g) => g.part === v).reduce((n, g) => n + g.items.length, 0);
+        v === "starred"
+          ? starredGroups().reduce((n, g) => n + g.items.length, 0)
+          : G.filter((g) => g.part === v).reduce(
+              (n, g) => n + g.items.length,
+              0,
+            );
       function cap(t) {
         const k = t.trim(),
           l = k.toLowerCase();
@@ -865,11 +1092,19 @@ ncpa.cpl|Network Connections`;
           )
           .join("");
       }
-      function render() {
+      function renderViews() {
         $("views").innerHTML = VIEWS.map(
           ([v, n]) =>
             `<button class="view ${st.v === v ? "on" : ""}" data-v="${v}">${n}<small>${count(v)}</small></button>`,
         ).join("");
+      }
+      function row(i, run) {
+        const k = sid(i),
+          on = stars.has(k);
+        return `<li class="row"><span class="fn">${esc(i.function)}</span><span class="lead"></span><span class="keys">${run ? cap(i.shortcut) : keys(i.shortcut)}</span><button class="star ${on ? "on" : ""}" data-star="${esc(k)}" aria-pressed="${on}" aria-label="Star ${esc(i.shortcut)}">${on ? "★" : "☆"}</button><button class="cp" data-copy="${esc(i.shortcut)}" aria-label="Copy ${esc(i.shortcut)}">Copy</button></li>`;
+      }
+      function render() {
+        renderViews();
         const g = groups();
         $("cats").innerHTML =
           g.length > 1
@@ -889,27 +1124,43 @@ ncpa.cpl|Network Connections`;
           if (!it.length) return;
           h +=
             `<section data-c="${esc(x.category)}"><h2>${esc(x.category)}</h2><p class="n">${it.length} ${it.length === 1 ? "shortcut" : "shortcuts"}</p><ul>` +
-            it
-              .map(
-                (i) =>
-                  `<li class="row"><span class="fn">${esc(i.function)}</span><span class="lead"></span><span class="keys">${st.v === "run" ? cap(i.shortcut) : keys(i.shortcut)}</span><button class="cp" data-copy="${esc(i.shortcut)}" aria-label="Copy ${esc(i.shortcut)}">Copy</button></li>`,
-              )
-              .join("") +
+            it.map((i) => row(i, st.v === "run" || x.run)).join("") +
             "</ul></section>";
         });
         $("out").innerHTML =
           h ||
-          '<p class="empty">No match. Try a different word, or switch section.</p>';
+          (st.v === "starred" && !q
+            ? '<p class="empty">Nothing starred yet. Tap ☆ next to a shortcut to keep it here.</p>'
+            : '<p class="empty">No match. Try a different word, or switch section.</p>');
         spy();
       }
       const reduceMotion = () =>
         matchMedia("(prefers-reduced-motion: reduce)").matches;
+      function reveal(b) {
+        const cats = $("cats"),
+          r = b.getBoundingClientRect();
+        if (cats.scrollWidth > cats.clientWidth + 2) {
+          const cr = cats.getBoundingClientRect();
+          cats.scrollBy({ left: r.left - cr.left - (cr.width - r.width) / 2 });
+        } else {
+          const s = document.querySelector(".side"),
+            sr = s.getBoundingClientRect();
+          if (s.scrollHeight > s.clientHeight + 2)
+            s.scrollBy({ top: r.top - sr.top - sr.height / 2 });
+        }
+      }
       function setCat(c) {
         if (st.c === c) return;
         st.c = c;
+        let on;
         $("cats")
           .querySelectorAll("[data-c]")
-          .forEach((b) => b.classList.toggle("on", b.dataset.c === c));
+          .forEach((b) => {
+            const o = b.dataset.c === c;
+            b.classList.toggle("on", o);
+            if (o) on = b;
+          });
+        if (on) reveal(on);
       }
       let ticking = false;
       function spy() {
@@ -925,20 +1176,17 @@ ncpa.cpl|Network Connections`;
           if (s.getBoundingClientRect().top <= line) cur = s.dataset.c;
           else break;
         }
-        const doc = document.documentElement;
+        const d = document.documentElement;
         if (
-          doc.scrollHeight > innerHeight &&
-          innerHeight + scrollY >= doc.scrollHeight - 2
+          d.scrollHeight > innerHeight &&
+          innerHeight + scrollY >= d.scrollHeight - 2
         )
           cur = secs[secs.length - 1].dataset.c;
         setCat(cur);
       }
       function jumpTo(c) {
         if (c === "All") {
-          window.scrollTo({
-            top: 0,
-            behavior: reduceMotion() ? "auto" : "smooth",
-          });
+          scrollTo({ top: 0, behavior: reduceMotion() ? "auto" : "smooth" });
           return;
         }
         const find = () =>
@@ -958,11 +1206,19 @@ ncpa.cpl|Network Connections`;
             block: "start",
           });
       }
+      function toast(m) {
+        const t = $("toast");
+        t.textContent = m;
+        t.classList.add("show");
+        clearTimeout(toast.t);
+        toast.t = setTimeout(() => t.classList.remove("show"), 1200);
+      }
       $("views").onclick = (e) => {
         const b = e.target.closest("[data-v]");
         if (b) {
           st.v = b.dataset.v;
           st.c = "All";
+          scrollTo(0, 0);
           render();
         }
       };
@@ -974,14 +1230,41 @@ ncpa.cpl|Network Connections`;
         st.q = e.target.value;
         render();
       };
+      $("q").onkeydown = (e) => {
+        if (e.key === "Escape" && $("q").value) {
+          $("q").value = "";
+          st.q = "";
+          render();
+        }
+      };
       $("out").onclick = async (e) => {
+        const s = e.target.closest("[data-star]");
+        if (s) {
+          const k = s.dataset.star,
+            on = !stars.has(k);
+          on ? stars.add(k) : stars.delete(k);
+          save();
+          if (st.v === "starred") render();
+          else {
+            $("out")
+              .querySelectorAll("[data-star]")
+              .forEach((b) => {
+                if (b.dataset.star === k) {
+                  b.classList.toggle("on", on);
+                  b.textContent = on ? "★" : "☆";
+                  b.setAttribute("aria-pressed", on);
+                }
+              });
+            renderViews();
+          }
+          toast(on ? "Starred" : "Star removed");
+          return;
+        }
         const b = e.target.closest("[data-copy]");
         if (!b) return;
         try {
           await navigator.clipboard.writeText(b.dataset.copy);
-          const t = $("toast");
-          t.classList.add("show");
-          setTimeout(() => t.classList.remove("show"), 1200);
+          toast("Copied");
         } catch (_) {
           b.textContent = "Select";
         }
